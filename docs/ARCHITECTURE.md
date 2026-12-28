@@ -256,6 +256,11 @@ Shaders captured on the device: a game can set shaders whose code is in no game 
 
 The shared `game.tsv` key `online_sdk 1` packs the game's online SDK NRO (Epic Online Services) instead of refusing it, for a game that crashes without it (Teenage Mutant Ninja Turtles: Shredder's Revenge calls a null online object at its start-up); the profile's `env` row `DM_ONLINE_SDK=1` then lets the host load it (`hle_ro.c`). Other games keep the refusal.
 
+Two more `game.tsv` keys drive the port's shader capture and archive decode, both run by the porter:
+
+- `glslc_capture_route <seconds> <DM_KEYS steps> [<keyboard text>]` — a game that compiles shaders only after interactive setup (Crash Team Racing Nitro-Fueled compiles its two run-time programs after a title-screen press) is booted for those seconds with the keys played (`hle_hid.c` `DM_KEYS`) and the text typed (`hle_swkbd.c` `DM_KBD`), and the outputs land in the version's `glslc_capture`. The desktop capture also takes `glslc_full_files`: RomFS files the boot reads before it compiles, pushed whole although large (its staging zero-fills files over 16 MB, and a zeroed `archives/update.pak` crashes CTR's newer render passes). The phone capture needs none of that: its `DM_ROMFS` is the version's whole RomFS folder.
+- A game whose shaders sit in TT Games' archives (LEGO Harry Potter Collection: `harry1_dll/HARRY1.DATNX` and the others, LZHAM- or zlib-compressed scene files) gets them decoded into the version's `tt_shaders` by `dm/tools/tt_dat` (C#: built with the porter's dotnet on a computer, shipped in the app's tool tree for the phone), before the split reads them. An experimental port of another TT game goes on without them on a red line, and the app captures the shaders on the device.
+
 Per-build knowledge stays where upstream keeps it: the rewriter's cuts in `patches.py` / `dm/tools/sdk_patches.py`, keyed by build ID.
 
 The rewrite warns when an external (including provisional) profile contains a

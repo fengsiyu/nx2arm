@@ -381,6 +381,20 @@ class PhonePort(pipeline.Port):
                 self.logs / 'android_oodle_host.log', env=self.env)
         return out / 'dmhost'
 
+    def tt_dat_dll(self):
+        """The tt_dat program a TT game's archive decode runs (dm/tools/tt_dat, LEGO Harry Potter Collection): the build shipped with the phone (NX2A_TT_DAT, next to
+        nx_extract in the tool tree), else None — decode_tt_shaders then builds it with dotnet, which needs this machine's SDK (the desktop porter's case)"""
+        pre = os.environ.get('NX2A_TT_DAT')
+        if not pre:
+            nx = os.environ.get('NX2A_NX_EXTRACT')
+            pre = str(Path(nx).parent / 'tt_dat') if nx else ''
+        if not pre: return None
+        d = Path(pre)
+        if (d / 'tt_dat.dll').is_file(): return d / 'tt_dat.dll'
+        exe = d / ('tt_dat.exe' if os.name == 'nt' else 'tt_dat')
+        if exe.is_file(): return exe
+        raise BuildError(f'NX2A_TT_DAT has no tt_dat program: {d} (rebuild the app, or build the tool with packaging/android-apk/build_nx_extract.py)')
+
     def ue_inline_oodle(self):
         """The split's oodle() serve mode for the version-11 paks whose shaders are inline and Oodle-compressed (check_graphics ue_inline_why): dmhost built here as a tool (oodle_host,
         the phone app's porter IS the device) and the rewritten modules it loads — the split spawns one decoder per worker (shader_split.oodle, DM_OODLE_HOST / DM_OODLE_MODULES) and
@@ -985,6 +999,10 @@ class PhonePort(pipeline.Port):
         pkg = self.work / 'shader' / 'pkg'
         try:
             if getattr(self, 'glslc_why', ''): self.glslc_capture()   # shaders the game compiles at boot with its own GLSLC: the game's own compiler, here on the phone app or on the device
+            if any(nsp.tt_archives(self.dirs[v]) for v in sv):   # TT Games' archives (.DATNX, .pkdswitch), decoded into <version dir>/tt_shaders (dm/tools/tt_dat)
+                PROG.add(1); PROG.stage('TT archive shaders', step='decoding the archives')
+                n = nsp.decode_tt_shaders(NXNATIVE, [self.dirs[v] for v in sv], self.work, self.env, self.logs, bool(self.provisional), dll=self.tt_dat_dll())
+                PROG.end(f'{n} version(s) decoded' if n else 'reused (archives unchanged)')
             if getattr(self, "ue_why", ""): self.device_ue()   # Unreal's shader code archives, decoded with the game's own Oodle (on the device, or here on the phone app) into <version dir>/ue_shaders before the split reads them
             nsp.split_shaders(PY, NXNATIVE, [self.dirs[v] / 'RomFS' for v in sv], [self.dirs[v] / 'ExeFS/main' for v in sv], pkg, self.env, self.logs, self.g, bool(self.derived or self.provisional),
                                oodle=getattr(self, 'oodle_run', None) or (self.ue_inline_oodle if getattr(self, 'ue_inline_why', '') else None),   # Oodle-compressed archives: the game's own decoder (on the device, here on the phone app, or dmhost for the inline version-11 paks)

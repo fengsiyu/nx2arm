@@ -33,6 +33,7 @@ def main():
         return 1
     # nx_extract (the extractor) and the shader translator (dmsh_xlate): the phone runs both, it builds neither
     for name, project in (('nx_extract', REPO / 'nxnative' / 'dm' / 'tools' / 'nx_extract'),
+                          ('tt_dat', REPO / 'nxnative' / 'dm' / 'tools' / 'tt_dat'),
                           ('dmsh_xlate', REPO / 'nxnative' / 'dm' / 'gfx' / 'tools' / 'dmsh_xlate')):
         out = Path(a.out) if name == 'nx_extract' else Path(a.out).parent / name
         print(f'>> {name} for {a.runtime} (the phone ships it)')

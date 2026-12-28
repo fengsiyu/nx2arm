@@ -116,6 +116,8 @@ class Env @Inject constructor(@ApplicationContext private val ctx: Context, priv
             // nx_extract is built on the computer and shipped: the phone has no SDK to restore packages with
             // (no network), and its globalization mode makes the SDK itself crash
             "NX2A_NX_EXTRACT" to "${tool}/tools/nx_extract",
+            // tt_dat decodes TT Games' archives (.DATNX, LEGO Harry Potter Collection) for the split; built and shipped like nx_extract
+            "NX2A_TT_DAT" to "${tool}/tools/tt_dat",
             // the build folder: Android does not let the app run a program on the shared storage, so the
             // port's own tools and the unpacked game live in the app's own folder
             "NX2A_WORK" to work.absolutePath,

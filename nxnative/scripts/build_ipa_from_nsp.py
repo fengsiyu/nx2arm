@@ -388,6 +388,53 @@ def build_nx_extract(repo, work, logs, env):
     return nx
 
 
+TT_ARCHIVES = ('.DATNX', '.pkdswitch')   # TT Games' archives (LEGO Harry Potter Collection): their shaders come from dm/tools/tt_dat
+
+
+def tt_archives(d):   # an extraction's TT Games archives, in path order
+    return sorted(p for p in (d / 'RomFS').rglob('*') if p.suffix.upper() in {x.upper() for x in TT_ARCHIVES} and p.is_file())
+
+
+def tt_stamp(repo, d):   # what an extraction's tt_shaders were made from: the tool's source and the archives (paths and sizes)
+    return fingerprint(('files', [repo / 'dm/tools/tt_dat' / f for f in ('Program.cs', 'Lzham.cs', 'tt_dat.csproj')]),
+                       ''.join(f'{p.relative_to(d / "RomFS").as_posix()}\t{p.stat().st_size}\n' for p in tt_archives(d)))
+
+
+def decode_tt_shaders(repo, dirs, work, env, logs, provisional=False, dll=None):
+    """A game with TT Games archives (LEGO Harry Potter Collection: harry1_dll/HARRY1.DATNX and the others, launcher_dll/launcher.pkdswitch): the game loads its NVN shaders from scene
+    files inside them, LZHAM- or zlib-compressed, so no RomFS file has them in the clear. dm/tools/tt_dat (C#) decodes every entry and writes the shaders to <version dir>/tt_shaders,
+    where shader_split.py reads them (tt_shaders), with a stamp: a version whose archives and tool are unchanged is not decoded again. Returns the count of versions decoded.
+    dll: a tt_dat built earlier (the phone ships one, its porter has no SDK); None builds it here with dotnet. Before this, the app captured each shader it met on the device, and
+    the ground and characters were not drawn until a later port carried the capture (7,285 shaders in all; 6,922 are in the archives, the rest in the game's modules).
+    provisional: an experimental port of a game with no profile here. Another TT game's archives may have another layout, and tt_dat stops on what it does not know; such a port
+    goes on with a red line instead (before this stage it finished, and the app captured the shaders on the device), leaving <version dir>/tt_shaders/failed with the reason, which
+    tells shader_split.py to go on without them. A registered profile stops: its tables count on these shaders"""
+    todo = [d for d in dirs if tt_archives(d) and not ((d / 'tt_shaders/stamp').is_file() and (d / 'tt_shaders/stamp').read_text() == tt_stamp(repo, d))]
+    if not todo: return 0
+    with tempfile.TemporaryDirectory(prefix='tt_dat_') as t:
+        built = None if dll else Path(t) / 'tt_dat.dll'
+        for d in todo:
+            out = d / 'tt_shaders'; tmp = d / 'tt_shaders.partial'; rmtree(tmp)
+            try:
+                if dll is None:
+                    run(['dotnet', 'build', repo / 'dm/tools/tt_dat', '-c', 'Release', '-o', t, '-v', 'quiet', '-nologo'], logs / 'tt_dat_build.log', env=env)
+                    if not built.exists(): raise BuildError(f'tt_dat built without its program (see {logs / "tt_dat_build.log"})')
+                run_env = dict(env)
+                if dll is not None:   # the shipped apphost finds its runtime through the environment the app set, which self.env does not carry
+                    for k in ('DOTNET_ROOT', 'DOTNET_SYSTEM_GLOBALIZATION_INVARIANT', 'DOTNET_EnableWriteXorExecute'):
+                        if k in os.environ and k not in run_env: run_env[k] = os.environ[k]
+                run([str(dll or built), 'shaders', d / 'RomFS', tmp], logs / f'tt_dat_{d.name}.log', env=run_env)
+            except BuildError as e:
+                if not provisional: raise
+                lg = logs / f'tt_dat_{d.name}.log'
+                why = next((ln.removeprefix('[RED] ').strip() for ln in (lg.read_text(encoding='utf-8', errors='replace').splitlines() if lg.is_file() else []) if ln.startswith('[RED] ')),
+                           str(e).splitlines()[0] if str(e) else 'tt_dat failed')
+                say(f'[RED] {d.name}: the TT archives do not read ({why}; see {lg}): the port goes on without their shaders, and the app captures them on the device')
+                rmtree(tmp); tmp.mkdir(parents=True); (tmp / 'failed').write_text(f'{why}\n', encoding='utf-8'); swap_in(tmp, out); continue
+            (tmp / 'stamp').write_text(tt_stamp(repo, d)); swap_in(tmp, out)
+    return len(todo)
+
+
 def require_64bit(exefs, what):   # a 32-bit (AArch32) game stops here: the rewriter, the host and every module tool read only 64-bit (AArch64) code (Rune Factory 4 Special, issue #161)
     if pg.is_64bit(Path(exefs) / 'main.npdm') is False:
         raise BuildError(f'{what} is a 32-bit (AArch32) Switch game: nx2android runs only 64-bit (AArch64) games, so it cannot be ported')
