@@ -317,6 +317,18 @@ class PhonePort(pipeline.Port):
         the game with DM_GLSLC_CAPTURE (dm/host/hle_glslc.c), which writes every output it compiles to a folder the split reads like any other GLSLC source. The outputs are the same on
         every run, so a capture that is already there is reused"""
         want, todo = self.glslc_todo()
+        # A profile's glslc_capture_route (game.tsv): seconds, DM_KEYS steps and optional DM_KBD text in separate columns, for a game that compiles after interactive setup
+        # (Crash Team Racing Nitro-Fueled compiles its two run-time programs only once its title screen has had a button press). hle_hid.c plays the steps, hle_swkbd.c the text.
+        # Without one the boot presses no keys; the run keeps its own save and temporary storage, so whatever the presses choose is thrown away with them.
+        # glslc_full_files has nothing to do here: DM_ROMFS is the version's whole RomFS folder — the desktop capture's 16 MB staging skip does not exist on the phone
+        secs, keys, keyboard = self.GLSLC_SECS, '', ''
+        route = self.g.get('glslc_capture_route', '')
+        if route:
+            duration, _, steps = route.partition('\t')
+            keys, _, keyboard = steps.partition('\t')
+            if not duration.isdecimal() or int(duration) < 1 or not keys:
+                raise BuildError(f'{self.g.id}: glslc_capture_route needs seconds, DM_KEYS and optional keyboard text in separate columns')
+            secs = int(duration)
         if not todo:
             say('reusing the captured run-time shaders'); return
         PROG.add(1); PROG.stage('GLSLC capture', step='building the headless host')
@@ -330,12 +342,15 @@ class PhonePort(pipeline.Port):
         env.pop('LD_LIBRARY_PATH', None)   # the guest's glibc libraries are none of the bionic host's business: its own are in /system/lib64
         shmap = self.g.dir / 'shader_map.tsv'
         if shmap.is_file(): env['DM_NVN_SHMAP'] = str(shmap)
-        say(f"booting {self.app_name} here to capture the shaders it compiles at run time (up to {self.GLSLC_SECS} s)")
+        if route:   # only a profile's glslc_capture_route presses keys or types text
+            env['DM_KEYS'] = keys
+            if keyboard: env['DM_KBD'] = keyboard
+        say(f"booting {self.app_name} here to capture the shaders it compiles at run time (up to {secs} s)")
         t0 = time.time()
         with open(log, 'w') as f:
             p = subprocess.Popen([str(dmhost), str(self.patched)], env=env, stdout=f, stderr=subprocess.STDOUT)
             try:
-                while p.poll() is None and time.time() - t0 < self.GLSLC_SECS:
+                while p.poll() is None and time.time() - t0 < secs:
                     got = nsp.glslc_done(cap)
                     if want and got >= want: break
                     time.sleep(0.25)
