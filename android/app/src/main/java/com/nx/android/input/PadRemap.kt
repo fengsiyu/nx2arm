@@ -284,7 +284,9 @@ object PadRemap {
             runCatching { file.parentFile?.mkdirs() }
             val obj = JSONObject().put("version", 1)
             val table = JSONObject()
-            Store.clean(bindings).forEach { (k, v) -> table.put(k, v) }
+            bindings.toSortedMap().forEach { (k, v) ->
+                if (isKnownSource(k) && isValidTarget(v)) table.put(k, v)
+            }
             obj.put("bindings", table)
             val encoded = obj.toString()
             runCatching { backup.writeText(encoded) }
