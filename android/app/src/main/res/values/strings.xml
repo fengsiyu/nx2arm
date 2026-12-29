@@ -1052,8 +1052,11 @@
     <string name="pad_remap_reassigned">Physical key %1$s used to map to %2$s and now maps to %3$s; pick another key for %2$s</string>
     <string name="pad_remap_preset">Presets</string>
     <string name="pad_remap_preset_title">One-tap presets (scope: %1$s)</string>
-    <string name="pad_remap_preset_gamesir">GameSir Super Nova XBOX (B/X fix)</string>
-    <string name="pad_remap_preset_gamesir_desc">Makes the printed labels match the game prompts: B sprint/back, X jump/equip, A confirm, Y weapon. Only under Face buttons by label (Xbox).</string>
+    <string name="pad_remap_calib_start">One-tap calibration: match printed keys to prompts</string>
+    <string name="pad_remap_calib_desc">Press the keys printed A, B, X, Y on your controller in turn as prompted. Builds a mapping so the physical positions match the on-screen prompts, regardless of how the controller reports key codes internally. The result is saved as My preset.</string>
+    <string name="pad_remap_calib_listening">Press the key printed %1$s on your controller (%2$d/%3$d)</string>
+    <string name="pad_remap_calib_hint">Go by the letter printed on the cap, ignore the old position word on screen</string>
+    <string name="pad_remap_calib_done">Calibration done, applied and saved as My preset</string>
     <string name="pad_remap_preset_clear">Clear bindings (by-label passthrough)</string>
     <string name="pad_remap_preset_save">Save current as my preset</string>
     <string name="pad_remap_preset_apply">Apply my preset</string>

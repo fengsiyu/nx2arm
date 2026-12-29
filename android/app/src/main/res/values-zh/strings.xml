@@ -1051,8 +1051,11 @@
     <string name="pad_remap_reassigned">物理键 %1$s 原先对应 %2$s,现已改成 %3$s;%2$s 需要再指定一个键</string>
     <string name="pad_remap_preset">一键预设</string>
     <string name="pad_remap_preset_title">一键预设(作用于当前范围:%1$s)</string>
-    <string name="pad_remap_preset_gamesir">盖世小鸡超新星 XBOX(B/X 矫正)</string>
-    <string name="pad_remap_preset_gamesir_desc">让手柄印字与游戏提示一致:B 加速/返回,X 跳/手持,A 确认,Y 武器。仅在「按印字(Xbox)」下适用。</string>
+    <string name="pad_remap_calib_start">一键校准:让印刷键与游戏提示一致</string>
+    <string name="pad_remap_calib_desc">按屏幕提示依次按手柄上印着 A、B、X、Y 的四颗键,自动生成映射,让按键位置和游戏画面提示完全对上,不受手柄内部上报顺序影响。校准结果会存为「我的预设」。</string>
+    <string name="pad_remap_calib_listening">请按手柄上印着 %1$s 的那颗键(%2$d/%3$d)</string>
+    <string name="pad_remap_calib_hint">看键帽上印的字母来按,不用管屏幕上显示的旧位置词</string>
+    <string name="pad_remap_calib_done">校准完成,已应用并存为「我的预设」</string>
     <string name="pad_remap_preset_clear">清空改键(按印字直通)</string>
     <string name="pad_remap_preset_save">把当前配置存为我的预设</string>
     <string name="pad_remap_preset_apply">应用我的预设</string>

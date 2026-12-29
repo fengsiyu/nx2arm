@@ -100,4 +100,24 @@ class PadRemapTest {
             store.decode("""{"version":1,"global":{"a":"zl","bad":"x"},"devices":{"d":{"key:66":"__disabled__"}}}"""),
         )
     }
+
+    @Test
+    fun `calibration face order is the four face buttons`() {
+        assertEquals(listOf("a", "b", "x", "y"), PadRemap.CALIBRATION_FACE)
+        assertTrue(PadRemap.CALIBRATION_FACE.all(PadRemap::isValidTarget))
+    }
+
+    @Test
+    fun `preset store round trips and clears`() {
+        val dir = createTempDir("pad-remap-preset-test")
+        val store = PadRemap.Store(File(dir, "pad_remap.json"))
+        val preset = store.presetStore()
+        assertTrue(preset.load().isEmpty())
+        val bindings = mapOf("x" to "b", "b" to "x", "bad" to "nope")
+        preset.save(bindings)
+        assertEquals(mapOf("x" to "b", "b" to "x"), preset.load())
+        preset.clear()
+        assertTrue(preset.load().isEmpty())
+        dir.deleteRecursively()
+    }
 }
