@@ -113,6 +113,19 @@ fun PadRemapScreen(
     var capturing by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
+    var showPresets by remember { mutableStateOf(false) }
+    val presetStore = remember(store) { store.presetStore() }
+    var myPreset by remember { mutableStateOf(presetStore.load()) }
+
+    /** 把一张表应用到当前作用域；「全部手柄」下会连同设备专属表一起重置，保证预设一定生效。 */
+    fun applyPreset(table: Map<String, String>) {
+        val updated = if (scope == null) PadRemap.Store.Config(global = table)
+        else store.withScope(store.load(), scope, table)
+        store.save(updated)
+        config = updated
+        notice = null
+        showPresets = false
+    }
 
     val bindings = store.scopeOf(config, scope)
     /** 这个作用域实际生效的表（按设备的没有绑定就回落全局） */
@@ -179,6 +192,9 @@ fun PadRemapScreen(
                     color = NxPalette.Brand,
                     modifier = Modifier.weight(1f),
                 )
+                TextButton(onClick = { showPresets = true }) {
+                    Text(stringResource(R.string.pad_remap_preset), color = NxPalette.Brand)
+                }
                 TextButton(onClick = { confirmReset = true }) {
                     Text(stringResource(R.string.pad_remap_reset), color = NxPalette.Cream)
                 }
@@ -398,6 +414,63 @@ fun PadRemapScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.common_cancel)) }
+                },
+            )
+        }
+
+        if (showPresets) {
+            val scopeLabel = if (scope == null) stringResource(R.string.pad_remap_global)
+            else devices.firstOrNull { it.profileKey == scope }?.name ?: (scope ?: "")
+            AlertDialog(
+                onDismissRequest = { showPresets = false },
+                title = { Text(stringResource(R.string.pad_remap_preset_title, scopeLabel)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = {
+                            applyPreset(PadRemap.PRESET_CROSS_BX)
+                            notice = context.getString(R.string.pad_remap_preset_applied, context.getString(R.string.pad_remap_preset_gamesir))
+                        }) {
+                            Text(stringResource(R.string.pad_remap_preset_gamesir))
+                        }
+                        Text(
+                            stringResource(R.string.pad_remap_preset_gamesir_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NxPalette.Cream.copy(alpha = 0.7f),
+                        )
+                        TextButton(onClick = {
+                            applyPreset(emptyMap())
+                            notice = context.getString(R.string.pad_remap_preset_applied, context.getString(R.string.pad_remap_preset_clear))
+                        }) {
+                            Text(stringResource(R.string.pad_remap_preset_clear))
+                        }
+                        TextButton(onClick = {
+                            presetStore.save(store.bindingsOf(config, scope))
+                            myPreset = presetStore.load()
+                            showPresets = false
+                            notice = context.getString(R.string.pad_remap_preset_saved)
+                        }) {
+                            Text(stringResource(R.string.pad_remap_preset_save))
+                        }
+                        if (myPreset.isNotEmpty()) {
+                            TextButton(onClick = {
+                                applyPreset(myPreset)
+                                notice = context.getString(R.string.pad_remap_preset_applied, context.getString(R.string.pad_remap_preset_apply))
+                            }) {
+                                Text(stringResource(R.string.pad_remap_preset_apply))
+                            }
+                            TextButton(onClick = {
+                                presetStore.clear()
+                                myPreset = emptyMap()
+                                showPresets = false
+                                notice = context.getString(R.string.pad_remap_preset_deleted)
+                            }) {
+                                Text(stringResource(R.string.pad_remap_preset_delete), color = NxPalette.Cream.copy(alpha = 0.7f))
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showPresets = false }) { Text(stringResource(R.string.common_close)) }
                 },
             )
         }

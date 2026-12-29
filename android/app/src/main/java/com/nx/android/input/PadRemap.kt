@@ -46,6 +46,13 @@ object PadRemap {
     fun keySource(keyCode: Int): String = "key:$keyCode"
 
     /**
+     * 内置一键预设：面键上报码与宿主「按印字」表交叉的手柄（例如盖世小鸡超新星在 XBOX 蓝牙模式下
+     * B / X 两颗键的 Android 码交叉），用这张表把 B、X 交换回来，使 A确认 / B加速 / X跳 / Y武器
+     * 与主机提示一致。仅在「按印字（Xbox）」面键模式下正确；其它手柄或模式请用「恢复默认」或自己抓键。
+     */
+    val PRESET_CROSS_BX: Map<String, String> = mapOf("x" to "b", "b" to "x")
+
+    /**
      * 出厂表：这个 Android keyCode 在宿主里本来会变成哪个游戏键。
      *
      * 与 `front_android.c:key_bit()` 逐项对应：`labels` 决定四颗面键按位置还是按印字解释，
@@ -242,6 +249,51 @@ object PadRemap {
                 if (table.isNotEmpty()) devices[key] = table
             }
             return Config(global = readTable(root.optJSONObject("global")), devices = devices)
+        }
+
+        private fun readTextOrNull(target: File): String? =
+            if (!target.isFile) null else runCatching { target.readText() }.getOrNull()
+
+        /** 与这份配置同目录下的「我的预设」存储。 */
+        fun presetStore(): PresetStore = PresetStore(File(file.parentFile, "pad_remap_preset.json"))
+    }
+
+    /**
+     * 用户自己保存的「一键预设」：把已经实测调好的一份改键存起来，换机 / 清数据 / 重装后
+     * 一键恢复，不用再逐键抓一遍。存在 App 自己的目录，跟 [Store] 同样带 .bak 兜底。
+     */
+    class PresetStore(private val file: File) {
+        private val backup: File get() = File(file.parentFile, file.name + ".bak")
+
+        fun load(): Map<String, String> {
+            val raw = readTextOrNull(file) ?: readTextOrNull(backup) ?: return emptyMap()
+            return runCatching {
+                val obj = JSONObject(raw)
+                require(obj.optInt("version", -1) == 1)
+                val table = obj.optJSONObject("bindings") ?: return@runCatching emptyMap()
+                val out = linkedMapOf<String, String>()
+                for (key in table.keys()) {
+                    val value = table.optString(key)
+                    if (isKnownSource(key) && isValidTarget(value)) out[key] = value
+                }
+                out
+            }.getOrDefault(emptyMap())
+        }
+
+        fun save(bindings: Map<String, String>) {
+            runCatching { file.parentFile?.mkdirs() }
+            val obj = JSONObject().put("version", 1)
+            val table = JSONObject()
+            Store.clean(bindings).forEach { (k, v) -> table.put(k, v) }
+            obj.put("bindings", table)
+            val encoded = obj.toString()
+            runCatching { backup.writeText(encoded) }
+            runCatching { file.writeText(encoded) }
+        }
+
+        fun clear() {
+            runCatching { file.delete() }
+            runCatching { backup.delete() }
         }
 
         private fun readTextOrNull(target: File): String? =
