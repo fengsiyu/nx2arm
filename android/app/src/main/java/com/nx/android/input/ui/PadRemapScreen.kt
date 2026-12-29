@@ -267,7 +267,7 @@ fun PadRemapScreen(
                                     val updated = store.withScope(current, scope, store.scopeOf(current, scope) - boundSource)
                                     store.save(updated)
                                     config = updated
-                                    notice = stringResource(R.string.pad_remap_reset_one, targetName(target))
+                                    notice = context.getString(R.string.pad_remap_reset_one, targetName(target))
                                 }) {
                                     Text(stringResource(R.string.pad_remap_clear), color = NxPalette.Cream.copy(alpha = 0.7f))
                                 }
@@ -278,7 +278,7 @@ fun PadRemapScreen(
                                     )
                                     store.save(updated)
                                     config = updated
-                                    notice = stringResource(R.string.pad_remap_disabled, sourceName(boundSource))
+                                    notice = context.getString(R.string.pad_remap_disabled, sourceName(boundSource))
                                 }) {
                                     Text(stringResource(R.string.pad_remap_disable), color = NxPalette.Cream.copy(alpha = 0.7f))
                                 }
@@ -315,7 +315,7 @@ fun PadRemapScreen(
                                 val updated = store.withScope(current, scope, store.scopeOf(current, scope) - source)
                                 store.save(updated)
                                 config = updated
-                                notice = stringResource(R.string.pad_remap_reset_one, sourceName(source))
+                                notice = context.getString(R.string.pad_remap_reset_one, sourceName(source))
                             }) {
                                 Text("${sourceName(source)} ×")
                             }
@@ -369,7 +369,7 @@ fun PadRemapScreen(
                     TextButton(onClick = {
                         val current = store.load()
                         val updated = if (scope == null) current.copy(global = emptyMap())
-                        else current.copy(devices = current.devices - scope)
+                        else current.copy(devices = current.devices - scope!!)
                         store.save(updated)
                         config = updated
                         notice = null
