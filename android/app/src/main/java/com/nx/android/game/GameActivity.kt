@@ -89,6 +89,10 @@ import com.nx.android.data.library.LibraryFileScanner
 import com.nx.android.data.playback.PackEnvStore
 import com.nx.android.domain.PortablePack
 import com.nx.android.domain.RuntimeBuildMarker
+import com.nx.android.input.GamepadScan
+import com.nx.android.input.PadRemap
+import com.nx.android.input.ui.PadRemapEdgeBadge
+import com.nx.android.input.ui.PadRemapScreen
 import com.nx.android.game.GameActivity.Companion.prepareScope
 import com.nx.android.game.overlay.audioOutputDevices
 import com.nx.android.agent.ui.AgentDrawerHost as AgentDrawerHostAlias
@@ -212,6 +216,27 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var agentEverOpened by mutableStateOf(false)
     /** 宿主菜单的「声音输出」弹出的 App 对话框（列系统给的设备，选了经 JNI 送回宿主） */
     private var audioMenuOpen by mutableStateOf(false)
+    /** 物理手柄 / 蓝牙遥控器的改键面板开着吗（游戏页左缘的「改键」把手打开） */
+    private var remapOpen by mutableStateOf(false)
+    /** 改键面板抓键时注册的回调：把按下的物理键交给它，而不是送进游戏 */
+    private var remapKeyHandler: ((KeyEvent) -> Boolean)? = null
+    /** 物理按键重映射的档案（App 自己的目录，不改数据包、不用重建运行库） */
+    private val remapStore by lazy { PadRemap.Store(File(paths.files, "pad_remap.json")) }
+    /** 宿主的「面键按位置 / 按印字」开关：改键的抓键与翻译都跟着它走，按 settings.txt 的修改时间刷新 */
+    private var remapLabels = false
+    private var remapLabelsStamp = -1L
+    private fun currentPadLabels(): Boolean {
+        val settings = packPath?.let { File(it, "settings.txt") }
+        val stamp = settings?.lastModified() ?: -1L
+        if (stamp != remapLabelsStamp) {
+            remapLabels = PadRemap.labelsOf(settings)
+            remapLabelsStamp = stamp
+        }
+        return remapLabels
+    }
+    /** 这个按键事件来自哪只手柄的档案（按设备记的改键只认它；键盘 / 虚拟设备回落到通用表） */
+    private fun remapScopeOf(deviceId: Int): String? =
+        GamepadScan.devices.value.firstOrNull { it.id == deviceId }?.profileKey
 
     /** 外接屏：详情页运行选项开了这个模式、运行库也支持时，游戏画上插着的显示器，本机变手柄 */
     private var external: ExternalDisplay? = null
@@ -604,6 +629,8 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         frame.addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(frame)
         immersive()
+        // 改键要按手柄档案分开记，:play 进程自己盯着手柄的热插拔（主进程的扫描不跨进程）
+        GamepadScan.start(this)
         gameUiReady = true
     }
 
@@ -626,13 +653,15 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
                     )
                 }
             }
-            // 助手的徽标：左边缘垂直居中的一条小把手，点它就滑出助手抽屉（抽屉仍从右缘滑出）。
-            // 玩家可以在设置里收走它（那条把手是画面上的东西，游戏画面该是游戏的）。
-            if (agentBadge && !agentDrawerOpen) {
-                AgentEdgeBadge(
-                    onClick = { openAgentDrawer() },
-                    modifier = Modifier.align(Alignment.CenterStart),
-                )
+            // 左边缘垂直居中的把手：上面是助手（设置里可收走），下面是物理手柄 / 蓝牙遥控器的改键入口
+            if ((agentBadge && !agentDrawerOpen) || !remapOpen) {
+                Column(
+                    Modifier.align(Alignment.CenterStart),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (agentBadge && !agentDrawerOpen) AgentEdgeBadge(onClick = { openAgentDrawer() })
+                    if (!remapOpen) PadRemapEdgeBadge(onClick = { remapOpen = true; agentDrawerOpen = false })
+                }
             }
             // 助手的侧抽屉：从右边滑出来的那张（与首页同一套），开着的时候游戏照常跑着
             // 第一次打开之前不组合它：徽标点开之后它才进组合，然后就一直留着
@@ -679,6 +708,15 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
                     },
                 )
             }
+            // 物理手柄 / 蓝牙遥控器改键面板：开着的时候物理按键只喂给面板抓键，不进游戏
+            if (remapOpen) {
+                PadRemapScreen(
+                    store = remapStore,
+                    labels = currentPadLabels(),
+                    onRegisterCapture = { remapKeyHandler = it },
+                    onClose = { remapOpen = false; remapKeyHandler = null },
+                )
+            }
         }
     }
 
@@ -722,6 +760,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     override fun onDestroy() {
         gameFiles.close()
+        GamepadScan.stop()
         external?.stop()   // 外接屏：把它收起来，宿主那边也放回手机
         // 这一局没了：助手看到的页面状态回到主界面那一页
         pageState.setGame(null)
@@ -770,8 +809,18 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
             }
             return super.dispatchKeyEvent(e)   // 交给焦点所在的输入框
         }
+        // 物理手柄 / 蓝牙遥控器改键面板开着：按键喂给抓键回调，不进游戏（返回键留给 Compose 的 BackHandler）
+        if (remapOpen) {
+            if (e.keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(e)
+            if (e.action == KeyEvent.ACTION_DOWN || e.action == KeyEvent.ACTION_UP) {
+                if (remapKeyHandler?.invoke(e) == true) return true
+            }
+            return true
+        }
         if (e.action == KeyEvent.ACTION_DOWN || e.action == KeyEvent.ACTION_UP) {
-            Native.key(e.deviceId, e.source, e.keyCode, e.action, e.metaState, e.repeatCount)
+            val bindings = remapStore.bindingsOf(remapStore.load(), remapScopeOf(e.deviceId))
+            val mapped = PadRemap.translate(e.keyCode, bindings, currentPadLabels()) ?: return true   // 禁用：就地吃掉
+            Native.key(e.deviceId, e.source, mapped, e.action, e.metaState, e.repeatCount)
         }
         return true
     }
