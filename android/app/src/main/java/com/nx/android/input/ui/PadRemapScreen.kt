@@ -63,19 +63,31 @@ private fun targetName(target: String): String = when (target) {
     else -> target
 }
 
-/** 物理键来源怎么称呼：`b` 是下面那颗（Xbox 印 A、NS 印 B），`a` 是右边那颗，以此类推。 */
-private fun sourceName(source: String): String = when (source) {
-    "a" -> "右"
-    "b" -> "下"
-    "x" -> "左"
-    "y" -> "上"
-    "l" -> "L"; "r" -> "R"; "zl" -> "ZL"; "zr" -> "ZR"
-    "ls" -> "L3"; "rs" -> "R3"
-    "plus" -> "+"; "minus" -> "−"
-    "up" -> "↑"; "down" -> "↓"; "left" -> "←"; "right" -> "→"
-    else -> source.removePrefix("key:").toIntOrNull()
-        ?.let { runCatching { KeyEvent.keyCodeToString(it) }.getOrNull()?.removePrefix("KEYCODE_") }
-        ?: source
+/**
+ * 物理键来源怎么称呼：按它对应的 Android keyCode 报出物理位置（下/右/左/上）。
+ * 不用写死 a/b/x/y 的位置词——同一 source 名在「按位置 / 按印字」下对应的物理键是相反的，
+ * 用 keyCodeOf(source, labels) 反查当前面键模式下的真实物理位置，两种模式都不会标反。
+ */
+private fun sourceName(source: String, labels: Boolean): String {
+    if (source in PadRemap.TARGETS) {
+        val pos = when (PadRemap.keyCodeOf(source, labels)) {
+            KeyEvent.KEYCODE_BUTTON_A -> "下"
+            KeyEvent.KEYCODE_BUTTON_B -> "右"
+            KeyEvent.KEYCODE_BUTTON_X -> "左"
+            KeyEvent.KEYCODE_BUTTON_Y -> "上"
+            else -> null
+        }
+        if (pos != null) return pos
+    }
+    return when (source) {
+        "l" -> "L"; "r" -> "R"; "zl" -> "ZL"; "zr" -> "ZR"
+        "ls" -> "L3"; "rs" -> "R3"
+        "plus" -> "+"; "minus" -> "−"
+        "up" -> "↑"; "down" -> "↓"; "left" -> "←"; "right" -> "→"
+        else -> source.removePrefix("key:").toIntOrNull()
+            ?.let { runCatching { KeyEvent.keyCodeToString(it) }.getOrNull()?.removePrefix("KEYCODE_") }
+            ?: source
+    }
 }
 
 /**
@@ -136,9 +148,9 @@ fun PadRemapScreen(
                 config = updated
                 capturing = null
                 notice = if (previous != null && previous != target) {
-                    context.getString(R.string.pad_remap_reassigned, sourceName(source), targetName(previous), targetName(target))
+                    context.getString(R.string.pad_remap_reassigned, sourceName(source, labels), targetName(previous), targetName(target))
                 } else {
-                    context.getString(R.string.pad_remap_bound, sourceName(source), targetName(target))
+                    context.getString(R.string.pad_remap_bound, sourceName(source, labels), targetName(target))
                 }
                 true
             }
@@ -207,6 +219,13 @@ fun PadRemapScreen(
                     color = NxPalette.Cream.copy(alpha = 0.7f),
                 )
             }
+            if (scope == null && config.devices.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.pad_remap_device_override),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NxPalette.Building,
+                )
+            }
             if (notice != null) {
                 Text(
                     notice!!,
@@ -247,7 +266,7 @@ fun PadRemapScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     if (boundSource == null) stringResource(R.string.pad_remap_unbound)
-                                    else sourceName(boundSource),
+                                    else sourceName(boundSource, labels),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = if (isCustom) NxPalette.Brand else NxPalette.Cream,
                                     maxLines = 1,
@@ -278,7 +297,7 @@ fun PadRemapScreen(
                                     )
                                     store.save(updated)
                                     config = updated
-                                    notice = context.getString(R.string.pad_remap_disabled, sourceName(boundSource))
+                                    notice = context.getString(R.string.pad_remap_disabled, sourceName(boundSource, labels))
                                 }) {
                                     Text(stringResource(R.string.pad_remap_disable), color = NxPalette.Cream.copy(alpha = 0.7f))
                                 }
@@ -315,9 +334,9 @@ fun PadRemapScreen(
                                 val updated = store.withScope(current, scope, store.scopeOf(current, scope) - source)
                                 store.save(updated)
                                 config = updated
-                                notice = context.getString(R.string.pad_remap_reset_one, sourceName(source))
+                                notice = context.getString(R.string.pad_remap_reset_one, sourceName(source, labels))
                             }) {
-                                Text("${sourceName(source)} ×")
+                                Text("${sourceName(source, labels)} ×")
                             }
                         }
                     }
@@ -364,12 +383,13 @@ fun PadRemapScreen(
             AlertDialog(
                 onDismissRequest = { confirmReset = false },
                 title = { Text(stringResource(R.string.pad_remap_reset)) },
-                text = { Text(stringResource(R.string.pad_remap_reset_confirm)) },
+                text = { Text(stringResource(if (scope == null) R.string.pad_remap_reset_confirm_all else R.string.pad_remap_reset_confirm)) },
                 confirmButton = {
                     TextButton(onClick = {
-                        val current = store.load()
-                        val updated = if (scope == null) current.copy(global = emptyMap())
-                        else current.copy(devices = current.devices - scope!!)
+                        // 「全部手柄」下必须连每只手柄的专属表一起清：运行时 bindingsOf 只要找到设备表就
+                        // 直接用它、不回落全局，若只清 global，面板看着空了、游戏里却仍在用旧的设备表。
+                        val updated = if (scope == null) PadRemap.Store.Config()
+                        else store.load().copy(devices = store.load().devices - scope!!)
                         store.save(updated)
                         config = updated
                         notice = null

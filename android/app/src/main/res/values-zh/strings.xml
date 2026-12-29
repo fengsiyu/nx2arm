@@ -1043,7 +1043,9 @@
     <string name="pad_remap_disabled_keys">已禁用的物理键(点一下恢复):</string>
     <string name="pad_remap_listening">给 %1$s 分配按键</string>
     <string name="pad_remap_listening_hint">现在按一下手柄或蓝牙遥控器上想用的键</string>
-    <string name="pad_remap_reset_confirm">清掉这个范围的全部改键,恢复出厂映射?</string>
+    <string name="pad_remap_reset_confirm">清掉这只手柄的改键,恢复出厂映射?</string>
+    <string name="pad_remap_reset_confirm_all">清掉全部手柄(含每只手柄单独改键)的所有改键,恢复出厂映射?</string>
+    <string name="pad_remap_device_override">注意:有手柄设了单独改键,会覆盖「全部手柄」的配置;要清就点右上角「恢复默认」一次清干净。</string>
     <string name="pad_remap_reset_one">%1$s 已恢复出厂映射</string>
     <string name="pad_remap_bound">物理键 %1$s 已改成 %2$s</string>
     <string name="pad_remap_reassigned">物理键 %1$s 原先对应 %2$s,现已改成 %3$s;%2$s 需要再指定一个键</string>
