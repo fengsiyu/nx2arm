@@ -1026,4 +1026,25 @@
     <string name="tutorial_upload_p3">门禁红线:不收密钥、不收游戏文件、不收越界路径;二进制 main 补丁不是源码修复,同样不收。</string>
     <string name="tutorial_link_site">游戏列表与下载:zfitness.github.io/nx2a-config-packages</string>
     <string name="tutorial_link_repo">贡献指南(README):github.com/zFitness/nx2a-config-packages</string>
+
+    <!-- 物理手柄 / 蓝牙遥控器改键（游戏页左缘把手进） -->
+    <string name="pad_remap_title">手柄改键</string>
+    <string name="pad_remap_hint">按物理键改游戏键,立刻生效,不用重建运行库。当前面键:%1$s。</string>
+    <string name="pad_remap_reset">恢复默认</string>
+    <string name="pad_remap_global">全部手柄</string>
+    <string name="pad_remap_inherit">这只手柄没有单独改键,先用「全部手柄」的配置。</string>
+    <string name="pad_remap_unbound">未绑定</string>
+    <string name="pad_remap_custom">已改键</string>
+    <string name="pad_remap_clear">复位</string>
+    <string name="pad_remap_disable">禁用</string>
+    <string name="pad_remap_disabled">已禁用物理键 %1$s</string>
+    <string name="pad_remap_bind">改键</string>
+    <string name="pad_remap_disable_hint">左边的游戏键现在由哪个物理键触发?点「改键」后按一下手柄或蓝牙遥控器上的键即可。想让某个物理键不起作用,点「禁用」。</string>
+    <string name="pad_remap_disabled_keys">已禁用的物理键(点一下恢复):</string>
+    <string name="pad_remap_listening">给 %1$s 分配按键</string>
+    <string name="pad_remap_listening_hint">现在按一下手柄或蓝牙遥控器上想用的键</string>
+    <string name="pad_remap_reset_confirm">清掉这个范围的全部改键,恢复出厂映射?</string>
+    <string name="pad_remap_reset_one">%1$s 已恢复出厂映射</string>
+    <string name="pad_remap_bound">物理键 %1$s 已改成 %2$s</string>
+    <string name="pad_remap_reassigned">物理键 %1$s 原先对应 %2$s,现已改成 %3$s;%2$s 需要再指定一个键</string>
 </resources>
