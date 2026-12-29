@@ -46,11 +46,11 @@ object PadRemap {
     fun keySource(keyCode: Int): String = "key:$keyCode"
 
     /**
-     * 内置一键预设：面键上报码与宿主「按印字」表交叉的手柄（例如盖世小鸡超新星在 XBOX 蓝牙模式下
-     * B / X 两颗键的 Android 码交叉），用这张表把 B、X 交换回来，使 A确认 / B加速 / X跳 / Y武器
-     * 与主机提示一致。仅在「按印字（Xbox）」面键模式下正确；其它手柄或模式请用「恢复默认」或自己抓键。
+     * 一键校准用的面键顺序：让玩家按手柄上印刷的 A/B/X/Y 各一次，
+     * 把每颗键实际发出的 [sourceOf] 指向同名的游戏键，得到「印刷 = 游戏提示」的映射。
+     * 与手柄内部上报顺序、面键按位置/按印字都无关，因此不受固件错位影响。
      */
-    val PRESET_CROSS_BX: Map<String, String> = mapOf("x" to "b", "b" to "x")
+    val CALIBRATION_FACE: List<String> = listOf("a", "b", "x", "y")
 
     /**
      * 出厂表：这个 Android keyCode 在宿主里本来会变成哪个游戏键。

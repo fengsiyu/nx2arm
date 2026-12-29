@@ -111,6 +111,9 @@ fun PadRemapScreen(
     /** null = 全部手柄通用；其余是 PadProfileKey */
     var scope by remember { mutableStateOf<String?>(null) }
     var capturing by remember { mutableStateOf<String?>(null) }
+    /** 校准中：还剩哪些印刷键要按（首元素即当前目标）；null = 普通单键抓键。 */
+    var calibration by remember { mutableStateOf<List<String>?>(null) }
+    var calibMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var notice by remember { mutableStateOf<String?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
     var showPresets by remember { mutableStateOf(false) }
@@ -137,8 +140,15 @@ fun PadRemapScreen(
         onDispose {}
     }
 
+    /** 取消当前抓键 / 校准。 */
+    fun cancelCapture() {
+        capturing = null
+        calibration = null
+        calibMap = emptyMap()
+    }
+
     BackHandler(enabled = true) {
-        if (capturing != null) capturing = null else onClose()
+        if (capturing != null) cancelCapture() else onClose()
     }
 
     // 抓键期间由 GameActivity 把物理按键送进来；非抓键期间面板本身吃掉物理键，不让它们进游戏
@@ -149,23 +159,43 @@ fun PadRemapScreen(
             onDispose { onRegisterCapture(null) }
         } else {
             val activeScope = scope
+            val calibQueue = calibration
             onRegisterCapture capture@{ event ->
                 if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return@capture true
                 if (PadRemap.isSystemKey(event.keyCode)) return@capture true
                 val source = PadRemap.sourceOf(event.keyCode, labels)
-                val current = store.load()
-                val existing = store.scopeOf(current, activeScope)
-                val previous = existing[source]
-                val updated = store.withScope(current, activeScope, existing + (source to target))
-                store.save(updated)
-                config = updated
-                capturing = null
-                notice = if (previous != null && previous != target) {
-                    context.getString(R.string.pad_remap_reassigned, sourceName(source, labels), targetName(previous), targetName(target))
+                if (calibQueue != null) {
+                    // 一键校准：把这颗印刷键的 source 指派给同名游戏键，依次抓完 CALIBRATION_FACE
+                    val next = calibMap + (source to target)
+                    val rest = calibQueue.drop(1)
+                    calibMap = next
+                    calibration = rest.ifEmpty { null }
+                    capturing = rest.firstOrNull()
+                    if (rest.isEmpty()) {
+                        val updated = if (activeScope == null) PadRemap.Store.Config(global = next)
+                        else store.withScope(store.load(), activeScope, next)
+                        store.save(updated)
+                        config = updated
+                        presetStore.save(next)
+                        myPreset = presetStore.load()
+                        notice = context.getString(R.string.pad_remap_calib_done)
+                    }
+                    true
                 } else {
-                    context.getString(R.string.pad_remap_bound, sourceName(source, labels), targetName(target))
+                    val current = store.load()
+                    val existing = store.scopeOf(current, activeScope)
+                    val previous = existing[source]
+                    val updated = store.withScope(current, activeScope, existing + (source to target))
+                    store.save(updated)
+                    config = updated
+                    capturing = null
+                    notice = if (previous != null && previous != target) {
+                        context.getString(R.string.pad_remap_reassigned, sourceName(source, labels), targetName(previous), targetName(target))
+                    } else {
+                        context.getString(R.string.pad_remap_bound, sourceName(source, labels), targetName(target))
+                    }
+                    true
                 }
-                true
             }
             onDispose { onRegisterCapture(null) }
         }
@@ -179,7 +209,7 @@ fun PadRemapScreen(
                 Modifier.fillMaxWidth().height(52.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { if (capturing != null) capturing = null else onClose() }) {
+                IconButton(onClick = { if (capturing != null) cancelCapture() else onClose() }) {
                     Icon(
                         if (capturing != null) Icons.AutoMirrored.Filled.ArrowBack else Icons.Filled.Close,
                         stringResource(R.string.common_close),
@@ -378,16 +408,24 @@ fun PadRemapScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            stringResource(R.string.pad_remap_listening, targetName(capturing!!)),
+                            if (calibration != null) stringResource(
+                                R.string.pad_remap_calib_listening,
+                                targetName(capturing!!),
+                                PadRemap.CALIBRATION_FACE.size - calibration!!.size + 1,
+                                PadRemap.CALIBRATION_FACE.size,
+                            ) else stringResource(R.string.pad_remap_listening, targetName(capturing!!)),
                             style = MaterialTheme.typography.titleMedium,
                             color = NxPalette.Cream,
                         )
                         Text(
-                            stringResource(R.string.pad_remap_listening_hint),
+                            stringResource(
+                                if (calibration != null) R.string.pad_remap_calib_hint
+                                else R.string.pad_remap_listening_hint,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = NxPalette.Cream.copy(alpha = 0.7f),
                         )
-                        Button(onClick = { capturing = null }) {
+                        Button(onClick = { cancelCapture() }) {
                             Text(stringResource(R.string.common_cancel))
                         }
                     }
@@ -427,13 +465,16 @@ fun PadRemapScreen(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         TextButton(onClick = {
-                            applyPreset(PadRemap.PRESET_CROSS_BX)
-                            notice = context.getString(R.string.pad_remap_preset_applied, context.getString(R.string.pad_remap_preset_gamesir))
+                            showPresets = false
+                            notice = null
+                            calibMap = emptyMap()
+                            calibration = PadRemap.CALIBRATION_FACE
+                            capturing = PadRemap.CALIBRATION_FACE.first()
                         }) {
-                            Text(stringResource(R.string.pad_remap_preset_gamesir))
+                            Text(stringResource(R.string.pad_remap_calib_start))
                         }
                         Text(
-                            stringResource(R.string.pad_remap_preset_gamesir_desc),
+                            stringResource(R.string.pad_remap_calib_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = NxPalette.Cream.copy(alpha = 0.7f),
                         )
